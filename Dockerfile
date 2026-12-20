@@ -7,3 +7,4 @@ WORKDIR /app
 RUN uv sync --locked
 
 CMD ["uv", "run", "main.py", "--serve"]
+CMD ["uv", "run", "main.py", "--serve", "--use-uvicorn"]

@@ -5,6 +5,7 @@ from typing import ByteString, Dict, Optional
 
 import click
 import sentry_sdk
+import uvicorn
 import whisper
 from flask import Flask, request
 from flask_executor import Executor
@@ -138,7 +139,8 @@ def health():
 @click.option("--comment-header", envvar="COMMENT_HEADER", default="Audio Transcription")
 @click.option("--comment-warning", envvar="COMMENT_WARNING", default="Automatic transcription may contain errors.")
 @click.option("--skip-comment", envvar="SKIP_COMMENT", is_flag=True, help="Skip creation of comment")
-def main(serve, debug, run_once: int, zammad_url, zammad_token, whisper_model, comment_header, comment_warning, skip_comment):
+@click.option("--use-uvicorn", envvar="USE_UVICORN", is_flag=True, help="Use production-grade Uvicorn server")
+def main(serve, debug, run_once: int, zammad_url, zammad_token, whisper_model, comment_header, comment_warning, skip_comment, use_uvicorn):
     if sum(map(int, map(bool, [serve, run_once]))) != 1:
         raise click.UsageError("Specify exactly one run option")
 
@@ -153,7 +155,10 @@ def main(serve, debug, run_once: int, zammad_url, zammad_token, whisper_model, c
     app.config["SKIP_COMMENT"] = skip_comment
 
     if serve:
-        app.run(host="0.0.0.0", debug=debug)
+        if not use_uvicorn:
+            app.run(host="0.0.0.0", debug=debug)
+        else:
+            uvicorn.run(app, interface="wsgi", host="0.0.0.0", port=5000)
 
     elif run_once:
         process_ticket(run_once)
