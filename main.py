@@ -3,6 +3,7 @@ import sys
 import tempfile
 from typing import ByteString, Dict, Optional
 
+import click
 import sentry_sdk
 import whisper
 from flask import Flask, request
@@ -109,5 +110,13 @@ def health():
     return "OK"
 
 
+@click.command()
+@click.option("--serve", default=False, is_flag=True, help="Serve app")
+@click.option("--debug", default=False, is_flag=True, help="Run in debug mode")
+def main(serve, debug):
+    if serve:
+        app.run(host="0.0.0.0", debug=debug)
+
+
 if __name__ == "__main__":
-    app.run(host="0.0.0.0")
+    main()
