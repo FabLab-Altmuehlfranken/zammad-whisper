@@ -6,3 +6,6 @@ services:
     env_file: .env
     ports:
       - "5000:5000"
+    volumes:
+      # models are downloaded to $XDG_CACHE_HOME/.whisper resp. ~/.cache/whisper
+      - ./whisper-cache:/root/.cache/whisper/
