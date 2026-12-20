@@ -43,7 +43,7 @@ def transcribe(audio: ByteString) -> str:
         with os.fdopen(fd, "w+b") as f:
             f.write(audio)
 
-        model = whisper.load_model(os.getenv("WHISPER_MODEL", "turbo"))
+        model = whisper.load_model(app.config["WHISPER_MODEL"])
         result = model.transcribe(filename)
 
     finally:
@@ -111,10 +111,12 @@ def health():
 @click.option("--debug", default=False, is_flag=True, help="Run in debug mode")
 @click.option("--zammad-url", envvar="ZAMMAD_URL", help="Zammad URL")
 @click.option("--zammad-token", envvar="ZAMMAD_TOKEN", help="Zammad token")
-def main(serve, debug, zammad_url, zammad_token):
+@click.option("--whisper-model", envvar="WHISPER_MODEL", default="turbo", help="Whisper model to use")
+def main(serve, debug, zammad_url, zammad_token, whisper_model):
     # note: possible race condition: we need to make sure that the config in the app object is set
     app.config["ZAMMAD_URL"] = zammad_url
     app.config["ZAMMAD_TOKEN"] = zammad_token
+    app.config["WHISPER_MODEL"] = whisper_model
 
     if serve:
         app.run(host="0.0.0.0", debug=debug)
