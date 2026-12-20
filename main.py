@@ -22,12 +22,8 @@ executor = Executor(app)
 
 
 def get_zammad_client() -> ZammadAPI:
-    zammad_url = os.getenv("ZAMMAD_URL")
-    zammad_token = os.getenv("ZAMMAD_TOKEN")
-
-    if zammad_url is None or zammad_token is None:
-        print("Missing ZAMMAD_URL/ZAMMAD_TOKEN environment variable", file=sys.stderr)
-        exit(1)
+    zammad_url = app.config["ZAMMAD_URL"]
+    zammad_token = app.config["ZAMMAD_TOKEN"]
 
     return ZammadAPI(url=f"{zammad_url}/api/v1/", http_token=zammad_token)
 
@@ -113,7 +109,13 @@ def health():
 @click.command()
 @click.option("--serve", default=False, is_flag=True, help="Serve app")
 @click.option("--debug", default=False, is_flag=True, help="Run in debug mode")
-def main(serve, debug):
+@click.option("--zammad-url", envvar="ZAMMAD_URL", help="Zammad URL")
+@click.option("--zammad-token", envvar="ZAMMAD_TOKEN", help="Zammad token")
+def main(serve, debug, zammad_url, zammad_token):
+    # note: possible race condition: we need to make sure that the config in the app object is set
+    app.config["ZAMMAD_URL"] = zammad_url
+    app.config["ZAMMAD_TOKEN"] = zammad_token
+
     if serve:
         app.run(host="0.0.0.0", debug=debug)
 
