@@ -56,14 +56,12 @@ def transcribe(audio: ByteString) -> str:
 
 
 def create_comment(zammad: ZammadAPI, ticket_id: int, text: str):
-    default_header = "Audio Transcription"
-    default_warning = "Automatic transcription may contain errors."
-    header = os.getenv("COMMENT_HEADER", default_header)
-    warning = os.getenv("COMMENT_WARNING", default_warning)
+    header = app.config["COMMENT_HEADER"]
+    warning = app.config["COMMENT_WARNING"]
 
     params = {
         "ticket_id": ticket_id,
-        "body": f"""<h1>{header}</h1>
+        "body": f"""<h3>{header}</h3>
 
             <blockquote>{text}</blockquote>
             <p><small>{warning}</small></p>""",
@@ -112,11 +110,15 @@ def health():
 @click.option("--zammad-url", envvar="ZAMMAD_URL", help="Zammad URL")
 @click.option("--zammad-token", envvar="ZAMMAD_TOKEN", help="Zammad token")
 @click.option("--whisper-model", envvar="WHISPER_MODEL", default="turbo", help="Whisper model to use")
-def main(serve, debug, zammad_url, zammad_token, whisper_model):
+@click.option("--comment-header", envvar="COMMENT_HEADER", default="Audio Transcription")
+@click.option("--comment-warning", envvar="COMMENT_WARNING", default="Automatic transcription may contain errors.")
+def main(serve, debug, zammad_url, zammad_token, whisper_model, comment_header, comment_warning):
     # note: possible race condition: we need to make sure that the config in the app object is set
     app.config["ZAMMAD_URL"] = zammad_url
     app.config["ZAMMAD_TOKEN"] = zammad_token
     app.config["WHISPER_MODEL"] = whisper_model
+    app.config["COMMENT_HEADER"] = comment_header
+    app.config["COMMENT_WARNING"] = comment_warning
 
     if serve:
         app.run(host="0.0.0.0", debug=debug)
