@@ -6,5 +6,4 @@ ENV UV_NO_DEV=1
 WORKDIR /app
 RUN uv sync --locked
 
-CMD ["uv", "run", "main.py", "--serve"]
 CMD ["uv", "run", "main.py", "--serve", "--use-uvicorn"]
