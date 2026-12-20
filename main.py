@@ -1,5 +1,6 @@
 import os
 import tempfile
+from datetime import datetime
 from typing import ByteString, Dict, Optional
 
 import click
@@ -73,22 +74,46 @@ def create_comment(zammad: ZammadAPI, ticket_id: int, text: str):
     zammad.ticket_article.create(params)
 
 
-def process_ticket(ticket):
-    attachment = find_audio_attachment(ticket["article"])
-    if attachment is None:
-        print(f"No valid audio attachment in ticket {ticket['ticket']['number']}")
-        return
+def process_ticket(ticket_id: int):
+    """
+    Find first article (first "comment"), check for WAV attachment and run it through Whisper.
+
+    Technically, the webhook payload contains all this information, but when using --run-once, we need to query all of
+    it via the REST API anyway.
+    Instead of trying to replicate the webhook payload, it's easier to just use the REST API in all cases.
+
+    :param ticket_id: ID of the ticket to be processed
+    """
 
     zammad = get_zammad_client()
+
+    first_article = zammad.ticket.articles(ticket_id)[0]
+
+    attachment = find_audio_attachment(first_article)
+    if attachment is None:
+        print(f"No valid audio attachment in ticket {ticket_id}")
+        return
+
     audio_bytes = zammad.ticket_article_attachment.download(
         id=attachment["id"],
-        article_id=ticket["article"]["id"],
-        ticket_id=ticket["ticket"]["id"],
+        article_id=first_article["id"],
+        ticket_id=ticket_id,
     )
 
+    transcribe_start = datetime.now()
     text = transcribe(audio_bytes)
-    create_comment(zammad, ticket["ticket"]["id"], text)
-    print(f"Added transcription for ticket {ticket['ticket']['number']}")
+    transcribe_end = datetime.now()
+
+    processing_time = transcribe_end - transcribe_start
+
+    if app.debug:
+        print(f"Processing time: {processing_time}")
+
+    if app.config["SKIP_COMMENT"]:
+        print("Transcription:", text)
+    else:
+        create_comment(zammad, ticket_id, text)
+        print(f"Added transcription for ticket {ticket_id}")
 
 
 @app.route("/webhook", methods=["POST"])
@@ -105,22 +130,33 @@ def health():
 
 @click.command()
 @click.option("--serve", default=False, is_flag=True, help="Serve app")
+@click.option("-R", "--run-once", type=int, required=False, help="Run once on specified ticket")
 @click.option("--debug", default=False, is_flag=True, help="Run in debug mode")
 @click.option("--zammad-url", envvar="ZAMMAD_URL", help="Zammad URL")
 @click.option("--zammad-token", envvar="ZAMMAD_TOKEN", help="Zammad token")
 @click.option("--whisper-model", envvar="WHISPER_MODEL", default="turbo", help="Whisper model to use")
 @click.option("--comment-header", envvar="COMMENT_HEADER", default="Audio Transcription")
 @click.option("--comment-warning", envvar="COMMENT_WARNING", default="Automatic transcription may contain errors.")
-def main(serve, debug, zammad_url, zammad_token, whisper_model, comment_header, comment_warning):
+@click.option("--skip-comment", envvar="SKIP_COMMENT", is_flag=True, help="Skip creation of comment")
+def main(serve, debug, run_once: int, zammad_url, zammad_token, whisper_model, comment_header, comment_warning, skip_comment):
+    if sum(map(int, map(bool, [serve, run_once]))) != 1:
+        raise click.UsageError("Specify exactly one run option")
+
+    app.debug = debug
+
     # note: possible race condition: we need to make sure that the config in the app object is set
     app.config["ZAMMAD_URL"] = zammad_url
     app.config["ZAMMAD_TOKEN"] = zammad_token
     app.config["WHISPER_MODEL"] = whisper_model
     app.config["COMMENT_HEADER"] = comment_header
     app.config["COMMENT_WARNING"] = comment_warning
+    app.config["SKIP_COMMENT"] = skip_comment
 
     if serve:
         app.run(host="0.0.0.0", debug=debug)
+
+    elif run_once:
+        process_ticket(run_once)
 
 
 if __name__ == "__main__":
